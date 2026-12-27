@@ -1,0 +1,231 @@
+"""The code changes of the mod's earlier versions (CUSTOM only), to take them out of a copy that has them."""
+
+# (file, original text, new text); each original must be found exactly once
+EDITS_V2 = [
+    ("src/menu.c", '#include <sys/stat.h>\n', '#include <sys/stat.h>\n#include <dirent.h> /* custom bgm */\n'),
+
+    ("src/menu.c",
+     'static const struct { int lines; const char *const *file; int logo; } BGM_SETS[3] = {\n',
+     '''/* custom bgm: the fourth source, the .ogg files of the game folder's mods/music by name. At most 28: a versus sends the line + 2 in 5 bits */
+#define CUSTOM_SET 3
+#define CUSTOM_MAX 28
+static char CUSTOM_PATH[CUSTOM_MAX][96], CUSTOM_TITLE[CUSTOM_MAX][64];
+static const char *CUSTOM_FILE[CUSTOM_MAX + 2]; /* RANDOM first, NO BGM last */
+static int custom_n;
+/* a song's title: its file name less a leading track number ("01 ", "01_", "01-") */
+static const char *custom_title(int line) {
+  const char *s = CUSTOM_TITLE[line - 1], *p = s;
+  while (*p >= '0' && *p <= '9') ++p;
+  if (p == s || (*p != ' ' && *p != '_' && *p != '-')) return s;
+  while (*p == ' ' || *p == '_' || *p == '-') ++p;
+  return *p ? p : s;
+}
+static struct { int lines; const char *const *file; int logo; } BGM_SETS[4] = {
+'''),
+
+    ("src/menu.c",
+     '{ 14, SONG_FILE_R, JID(0x19ce) }, /* (the Japan build\'s sprite ids: JID maps them) */\n};\n',
+     '''{ 14, SONG_FILE_R, JID(0x19ce) }, /* (the Japan build's sprite ids: JID maps them) */
+  { 2, CUSTOM_FILE, -1 }, /* custom bgm */
+};
+static int custom_cmp(const void *a, const void *b) { return strcmp(a, b); }
+void menu_custom_music(const char *data_dir) {
+  char dir[1100];
+  snprintf(dir, sizeof dir, "%s/../mods/music", data_dir);
+  custom_n = 0, BGM_SETS[CUSTOM_SET].lines = 2;
+  DIR *d = opendir(dir);
+  if (!d) return;
+  for (struct dirent *e; custom_n < CUSTOM_MAX && (e = readdir(d));) {
+    size_t n = strlen(e->d_name);
+    if (n < 5 || n - 4 >= sizeof CUSTOM_TITLE[0] || e->d_name[0] == '.' || strcmp(e->d_name + n - 4, ".ogg")) continue;
+    memcpy(CUSTOM_TITLE[custom_n], e->d_name, n - 4);
+    CUSTOM_TITLE[custom_n++][n - 4] = 0;
+  }
+  closedir(d);
+  qsort(CUSTOM_TITLE, (size_t)custom_n, sizeof CUSTOM_TITLE[0], custom_cmp);
+  CUSTOM_FILE[0] = CUSTOM_FILE[custom_n + 1] = NULL;
+  for (int i = 0; i < custom_n; ++i) { /* (the player opens <data>/sound/bgm/<name>.ogg) */
+    snprintf(CUSTOM_PATH[i], sizeof CUSTOM_PATH[i], "../../../mods/music/%s", CUSTOM_TITLE[i]);
+    CUSTOM_FILE[i + 1] = CUSTOM_PATH[i];
+  }
+  BGM_SETS[CUSTOM_SET].lines = custom_n + 2;
+  fprintf(stderr, "mods: %d custom song(s)\\n", custom_n);
+}
+/* the picture of a set's line: CUSTOM has only RANDOM's and NO BGM's (Maxi 3's), its songs are written (custom_text) */
+static int bgm_name_art(int set, int line) {
+  if (set != CUSTOM_SET) return anm_sprite(BGM_TEXT + 30 * set + line);
+  return line <= 0 ? anm_sprite(BGM_TEXT) : line > custom_n ? anm_sprite(BGM_TEXT + BGM_LINES - 1) : -1;
+}
+/* a CUSTOM song's title where animation anim has the song's name, shrunk to fit */
+static void custom_text(int anim, int frame, int line, float fade, float screen_w, float screen_h) {
+  float r[4];
+  if (line < 1 || line > custom_n || !anm_sprite_rect(anim, frame, anm_sprite(T_BGM_FONT), r)) return;
+  const char *s = custom_title(line);
+  float px = 2.25f, w = hud_ui_text_width(s, px), x = r[0] * 1.6f, room = 1000.0f - x; /* (the size of the arcade's own titles) */
+  if (room < 200.0f) room = 200.0f;
+  if (w > room) px *= room / w;
+  hud_ui_begin(screen_w, screen_h);
+  hud_ui_text_song(s, x, 0.8f * (r[1] + r[3]) - 3.2f - 3.5f * px, px, fade);
+  hud_ui_end();
+}
+'''),
+
+    # the story has a song per race for each arcade source: with CUSTOM, any of the player's
+    ("src/menu.c",
+     'static int bgm_set(const menu_state *m);\nvoid menu_story_song(menu_state *m, int race) {\n',
+     'static int bgm_set(const menu_state *m);\nstatic int custom_n; /* custom bgm */\nvoid menu_story_song(menu_state *m, int race) {\n'),
+    ("src/menu.c",
+     '  int line = STORYBGM[m->story_pick][race][bgm_set(m)];\n',
+     '  if (bgm_set(m) > 2) { m->song = 1 + rand() % custom_n; return; } /* custom bgm */\n'
+     '  int line = STORYBGM[m->story_pick][race][bgm_set(m)];\n'),
+
+    # the time zone and BGM select
+    ("src/menu.c",
+     '  anm_swap name[2] = { { anm_sprite(T_BGM_FONT), anm_sprite(BGM_TEXT + 30 * set + m->sel) },\n'
+     '                       { anm_sprite(JID(0x1643)), anm_sprite(BGM_SETS[set].logo) } };\n',
+     '  anm_swap name[2] = { { anm_sprite(T_BGM_FONT), bgm_name_art(set, m->sel) }, /* custom bgm */\n'
+     '                       { anm_sprite(JID(0x1643)), set == CUSTOM_SET ? -1 : anm_sprite(BGM_SETS[set].logo) } };\n'),
+    ("src/menu.c",
+     '    draw_day_select(m, clock, fade, bars);\n',
+     '    draw_day_select(m, clock, fade, bars);\n'
+     '    if (bgm_set(m) == CUSTOM_SET && !ten_pick(m) && (!m->vs.day || m->vs.me == m->vs.picker)) custom_text(ID.day_sound, 0, m->sel, fade, screen_w, screen_h); /* custom bgm */\n'),
+
+    # the race's title page
+    ("src/menu.c",
+     '  anm_swap snd[2] = { { anm_sprite(T_BGM_FONT), anm_sprite(BGM_TEXT + 30 * set + line) },\n'
+     '                      { anm_sprite(T_PRE_LOGO), m->song > 0 ? anm_sprite(BGM_SETS[set].logo) : -1 } };\n',
+     '  anm_swap snd[2] = { { anm_sprite(T_BGM_FONT), bgm_name_art(set, line) }, /* custom bgm */\n'
+     '                      { anm_sprite(T_PRE_LOGO), m->song > 0 && set != CUSTOM_SET ? anm_sprite(BGM_SETS[set].logo) : -1 } };\n'),
+    ("src/menu.c",
+     'static void draw_pre(const menu_state *m, float fade) { draw_pre_as(m, fade, 0); }\n',
+     '''static void draw_pre(const menu_state *m, float fade) { draw_pre_as(m, fade, 0); }
+/* custom bgm: the title over the page just drawn, sliding in with its band */
+static void draw_pre_custom(const menu_state *m, float fade, float screen_w, float screen_h) {
+  if (bgm_play_set(m) != CUSTOM_SET || ten_pick(m)) return;
+  int last = anm_frames(pre_sound_anim) - 1;
+  custom_text(pre_sound_anim, m->t < last ? m->t : last, m->song, fade, screen_w, screen_h);
+}
+'''),
+    ("src/menu.c", '    draw_pre(m, fade);\n',
+     '    draw_pre(m, fade);\n    draw_pre_custom(m, fade, screen_w, screen_h); /* custom bgm */\n'),
+    ("src/menu.c", '  draw_pre_as(m, fade, 1);\n',
+     '  draw_pre_as(m, fade, 1);\n  draw_pre_custom(m, fade, screen_w, screen_h); /* custom bgm */\n'),
+
+    ("src/menu.c", 'static void draw_pre_as(const menu_state *m, float fade, int vs) {\n',
+     'static int pre_sound_anim = -1; /* custom bgm: the song band drawn */\nstatic void draw_pre_as(const menu_state *m, float fade, int vs) {\n'),
+    ("src/menu.c", '  int sound = story && ID.pre_sound_st >= 0 ? ID.pre_sound_st : ID.pre_sound;\n',
+     '  int sound = story && ID.pre_sound_st >= 0 ? ID.pre_sound_st : ID.pre_sound;\n  pre_sound_anim = sound; /* custom bgm */\n'),
+
+    # METER / BGM: a fourth choice in the sound row, there only with songs in mods/music
+    ("src/menu.c", '#define CS_DX 150.0f\n',
+     '#define CS_DX 150.0f\n'
+     '/* custom bgm: a row\'s choices, and their centres (four sit closer) */\n'
+     'static int cs_count(int row) { return row == 1 && custom_n > 0 ? 4 : 3; }\n'
+     'static float cs_dx(int row) { return cs_count(row) == 4 ? 146.0f : CS_DX; }\n'
+     'static float cs_x(int row, int k) { return (cs_count(row) == 4 ? 100.0f : CS_X0) + cs_dx(row) * (float)k; }\n'),
+    ("src/menu.c",
+     '  return s > 0 && s < 3 && cs_open(m, 1, s) ? s : 0;\n',
+     '  return s > 0 && s < cs_count(1) && cs_open(m, 1, s) ? s : 0; /* custom bgm */\n'),
+    ("src/menu.c",
+     '  if (in->select >= 0) row = in->select / 3, k = in->select % 3;\n  else if (in->dx) k = *v + in->dx;\n  if (k < 0 || k > 2) return;\n',
+     '  if (in->select >= 0) row = in->select / 4, k = in->select % 4; /* custom bgm */\n  else if (in->dx) k = *v + in->dx;\n  if (k < 0 || k >= cs_count(row)) return;\n'),
+    ("src/menu.c",
+     '      for (int k = 0; k < 3; ++k) {\n        float cx = CS_X0 + CS_DX * (float)k;\n'
+     '        if (x >= cx - CS_DX * 0.5f && x < cx + CS_DX * 0.5f) in->select = row * 3 + k;\n',
+     '      for (int k = 0; k < cs_count(row); ++k) { /* custom bgm */\n        float cx = cs_x(row, k), hw = 0.5f * cs_dx(row);\n'
+     '        if (x >= cx - hw && x < cx + hw) in->select = row * 4 + k;\n'),
+    ("src/menu.c",
+     '      float x = CS_X0 + CS_DX * (float)k, a = !cs_open(m, row, k)',
+     '      float x = cs_x(row, k), a = !cs_open(m, row, k)'),
+    ("src/menu.c",
+     '    for (int k = 0; k < 3; ++k) {\n      float x = CS_X0 + CS_DX * (float)k;\n      if (now[row] == k) {\n',
+     '    for (int k = 0; k < cs_count(row); ++k) { /* custom bgm */\n      float x = cs_x(row, k);\n'
+     '      if (k == CUSTOM_SET) {\n'
+     '        const char *s = "CUSTOM";\n'
+     '        hud_ui_text(s, x * k16 - 0.5f * hud_ui_text_width(s, 4.0f), y * k16 - 14.0f, 4.0f, 1, 1, 1, now[row] == k ? 1.0f : 0.4f);\n'
+     '      }\n'
+     '      if (now[row] == k) {\n'),
+
+    # versus: the picker's CUSTOM line plays this machine's own song of that number; without one, Maxi 3's
+    ("src/menu.c", '  if (set > 2) set = 0;\n  m->vs.song_set = set + 1;\n',
+     '  if (set > 2 && song > custom_n) set = 0; /* custom bgm */\n  if (set > 2 && !custom_n) set = 0;\n  m->vs.song_set = set + 1;\n'),
+
+    # white letters with a red edge, as the arcade's song titles: red added to the font's black edge, white stays white
+    ("src/hud.h", 'float hud_ui_text(const char *s, float x, float y, float px, float r, float g, float b, float a);\n',
+     'float hud_ui_text(const char *s, float x, float y, float px, float r, float g, float b, float a);\n'
+     'void hud_ui_text_song(const char *s, float x, float y, float px, float a); /* custom bgm */\n'),
+    ("src/hud.c", 'float hud_ui_text(const char *s, float x, float y, float px, float r, float g, float b, float a) {\n',
+     '''/* custom bgm: a song's title, white with a red edge and no shadow */
+void hud_ui_text_song(const char *s, float x, float y, float px, float a) {
+  if (!font_ok()) {
+    hud_ui_text(s, x, y, px, 1, 0.1f, 0.1f, a);
+    return;
+  }
+  ui_flush();
+  float k = font_k(px), adv = FONT_ADV * k, half = FONT_CELL * k * 0.5f, cx = x + half;
+  glUseProgram(tex_prog);
+  glUniformMatrix4fv(u_tproj, 1, GL_FALSE, ui_proj.m);
+  glUniform1i(u_tex, 0);
+  glActiveTexture(GL_TEXTURE0);
+  glEnableVertexAttribArray(1);
+  tint(1, 1, 1, a);
+  tint_add(1, 0, 0);
+  for (const char *c = s; *c; ++c, cx += adv) {
+    int ch = (unsigned char)*c;
+    if (ch < 0x20 || ch > 0x7E) ch = '?';
+    if (ch != ' ') sprite_k(SPR_FONT + ch - 0x20, cx, y - FONT_CAP_TOP * k + half, 0, k);
+  }
+  tint_add(0, 0, 0);
+  tint(1, 1, 1, 1);
+  glDisableVertexAttribArray(1);
+  glUseProgram(prog);
+  glEnableVertexAttribArray(0);
+}
+float hud_ui_text(const char *s, float x, float y, float px, float r, float g, float b, float a) {
+'''),
+
+    ("src/menu.h", 'int menu_bgm_set(const menu_state *m);\n',
+     'int menu_bgm_set(const menu_state *m);\n/* custom bgm: finds the songs of the game folder\'s mods/music, once at the start; how many */\n'
+     'void menu_custom_music(const char *data_dir);\nint menu_custom_count(void);\n'),
+    ("src/menu.c", 'int menu_bgm_set(const menu_state *m) { return bgm_set(m); }\n',
+     'int menu_bgm_set(const menu_state *m) { return bgm_set(m); }\nint menu_custom_count(void) { return custom_n; } /* custom bgm */\n'),
+
+    ("src/app.c", '  menu_init(&G.menu);\n', '  menu_init(&G.menu);\n  menu_custom_music(G.data_dir); /* custom bgm */\n'),
+    # the 32-man level changes song by the rivals beaten
+    ("src/app.c",
+     '  const signed char *l = TEN_EXT_LINE[s][menu_bgm_set(&G.menu)];\n',
+     '  if (menu_bgm_set(&G.menu) > 2) { /* custom bgm */\n'
+     '    if (s != stage) stage = s, pick = rand() % menu_custom_count();\n'
+     '    return menu_bgm_line(&G.menu, 1 + pick % menu_custom_count());\n'
+     '  }\n'
+     '  const signed char *l = TEN_EXT_LINE[s][menu_bgm_set(&G.menu)];\n'),
+    # the save: CUSTOM on a line of its own, so a build without this mod still reads the car's meter
+    ("src/app.c",
+     '    fprintf(f, "ccheck %d %d %s\\n", G.menu.meter_car[mk][sl], G.menu.sound_car[mk][sl], label);\n',
+     '    fprintf(f, "ccheck %d %d %s\\n", G.menu.meter_car[mk][sl], G.menu.sound_car[mk][sl] > 2 ? 0 : G.menu.sound_car[mk][sl], label);\n'
+     '    if (G.menu.sound_car[mk][sl] == 3) fprintf(f, "ccustombgm 1 %s\\n", label); /* custom bgm */\n'),
+    ("src/app.c",
+     '    if (sscanf(line, "cbonus %d %199[^\\n]", &a, label) == 2) {\n',
+     '    if (sscanf(line, "ccustombgm %d %199[^\\n]", &a, label) == 2) { /* custom bgm */\n'
+     '      if (garage_unknown(line, label)) continue;\n'
+     '      int mk, c, sl;\n'
+     '      if (car_by_label(label, &mk, &c, &sl) && a == 1) G.menu.sound_car[mk][sl] = 3;\n'
+     '      continue;\n'
+     '    }\n'
+     '    if (sscanf(line, "cbonus %d %199[^\\n]", &a, label) == 2) {\n'),
+]
+
+
+# the first version's title drawing, for a copy that has it installed
+V1_TITLE = '''  float px = 4.0f, w = hud_ui_text_width(s, px), x = r[0] * 1.6f, room = 1000.0f - x;
+  if (room < 200.0f) room = 200.0f;
+  if (w > room) px *= room / w;
+  hud_ui_begin(screen_w, screen_h);
+  hud_ui_text(s, x, 0.8f * (r[1] + r[3]) - 3.5f * px, px, 1, 1, 1, fade);
+'''
+V2_TITLE = '''  float px = 2.25f, w = hud_ui_text_width(s, px), x = r[0] * 1.6f, room = 1000.0f - x; /* (the size of the arcade's own titles) */
+  if (room < 200.0f) room = 200.0f;
+  if (w > room) px *= room / w;
+  hud_ui_begin(screen_w, screen_h);
+  hud_ui_text_song(s, x, 0.8f * (r[1] + r[3]) - 3.2f - 3.5f * px, px, fade);
+'''
