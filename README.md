@@ -1,6 +1,6 @@
 # Custom BGM for Super3DX+
 
-Custom BGM is an unofficial mod for [Super3DX+](https://github.com/smolderyguest/Super3DXPlus) that adds two soundtracks, **CUSTOM** and **WMMT4**, to the in-game BGM selection. Each one plays music files that you supply. The three original soundtracks are not changed.
+Custom BGM is an unofficial mod for [Super3DX+](https://github.com/smolderyguest/Super3DXPlus) that adds two soundtracks, **WMMT4** and **CUSTOM**, to the in-game BGM selection. Each one plays music files that you supply. The three original soundtracks are not changed.
 
 **[Download the latest release](../../releases/latest)**
 
@@ -11,6 +11,8 @@ Custom BGM is an unofficial mod for [Super3DX+](https://github.com/smolderyguest
 
 - **WMMT4:** a soundtrack for the 17 race songs of Wangan Midnight Maximum Tune 4.
 - **CUSTOM:** a soundtrack for up to 28 songs of your choice.
+- A sliding BGM row in the METER / BGM menu that shows three soundtracks at a time.
+- A logo for WMMT4, and support for replacing the logo of either soundtrack.
 - A graphical installer for installing the mod, adding songs and removing the mod.
 - Automatic conversion, volume leveling and silence trimming for added songs.
 - An optional smooth loop for songs that fade out.
@@ -34,7 +36,7 @@ Python, ffmpeg and the compiler come from the Super3DX+ setup.
    - **Your built game:** contains `super3dx.exe` and a `data` folder.
 6. Click **1. Install the mod** and wait for `DONE. The mod is in.` This can take a few minutes.
 
-To upgrade from the earlier CUSTOM-only version, follow the same steps. Songs you have already added are kept.
+To upgrade from an earlier version of the mod, follow the same steps. Songs you have already added are kept.
 
 ## Adding songs
 
@@ -51,13 +53,23 @@ To upgrade from the earlier CUSTOM-only version, follow the same steps. Songs yo
 | Looping | Songs repeat automatically. Select **Smooth loop** before adding songs that fade out. |
 | Removing a song | Click **Open CUSTOM folder** or **Open WMMT4 folder**, delete the file and restart the game. |
 
-Songs are stored inside the built game, in `mods\music` for CUSTOM and `mods\music-wmmt4` for WMMT4.
+### Folders and logos
+
+Each soundtrack has its own folder inside the built game:
+
+| Soundtrack | Folder |
+| --- | --- |
+| WMMT4 | `mods\music-wmmt4` |
+| CUSTOM | `mods\music` |
+
+To change a logo, replace `logo.png` in that folder and restart the game. CUSTOM has no logo by default and shows its name instead. Add a `logo.png` to its folder to give it one.
 
 ## Selecting a soundtrack
 
 1. Start the game and choose your car.
-2. On the card screen, open **METER / BGM** and choose **CUSTOM** or **WMMT4**.
-3. On the morning / night screen, press the view button to change songs.
+2. On the card screen, open **METER / BGM**.
+3. Move down to the BGM row and press right, past the original soundtracks. WMMT4 comes first, then CUSTOM.
+4. On the morning / night screen, press the view button to change songs.
 
 A soundtrack appears in the menu only after it has at least one song.
 
@@ -94,11 +106,12 @@ The installer edits the source code in your own Super3DX+ folder, rebuilds `supe
 | `Custom BGM.bat` | Opens the installer |
 | `files/custom_bgm.py` | The installer and the current source code changes |
 | `files/old_versions.py` | Earlier changes, used for upgrades and removal |
+| `files/wmmt4_logo.png` | The WMMT4 logo |
 | `files/LICENSE-Super3DXPlus.txt` | The Super3DX+ license |
 
 ## Credits and legal
 
 - This mod contains code based on [Super3DX+](https://github.com/smolderyguest/Super3DXPlus), Copyright (c) 2026 smolderyguest and Allannn-sudo, used under the [MIT License](files/LICENSE-Super3DXPlus.txt).
 - This is a fan project. It is not affiliated with or endorsed by the Super3DX+ project or the owners of Wangan Midnight Maximum Tune.
-- Game names and other trademarks belong to their respective owners.
+- Game names, logos and other trademarks belong to their respective owners.
 - Please do not share built copies of the game or copyrighted music through this repository.
