@@ -1,6 +1,6 @@
 # Custom BGM for Super3DX+
 
-Custom BGM is an unofficial mod for [Super3DX+](https://github.com/smolderyguest/Super3DXPlus) that adds two soundtracks, **WMMT4** and **CUSTOM**, to the in-game BGM selection. Each one plays music files that you supply. The three original soundtracks are not changed.
+Custom BGM is an unofficial mod for [Super3DX+](https://github.com/smolderyguest/Super3DXPlus) that adds three soundtracks, **WMMT4**, **WMMT5** and **CUSTOM**, to the in-game BGM selection. Each one plays music files that you supply. The three original soundtracks are not changed.
 
 **[Download the latest release](../../releases/latest)**
 
@@ -10,9 +10,10 @@ Custom BGM is an unofficial mod for [Super3DX+](https://github.com/smolderyguest
 ## Features
 
 - **WMMT4:** a soundtrack for the 17 race songs of Wangan Midnight Maximum Tune 4.
+- **WMMT5:** a soundtrack for the 16 race songs of Wangan Midnight Maximum Tune 5, 5DX and 5DX+.
 - **CUSTOM:** a soundtrack for up to 28 songs of your choice.
 - A sliding BGM row in the METER / BGM menu that shows three soundtracks at a time.
-- A logo for WMMT4, and support for replacing the logo of either soundtrack.
+- Logos for WMMT4 and WMMT5, and support for replacing the logo of any added soundtrack.
 - A graphical installer for installing the mod, adding songs and removing the mod.
 - Automatic conversion, volume leveling and silence trimming for added songs.
 - An optional smooth loop for songs that fade out.
@@ -41,7 +42,7 @@ To upgrade from an earlier version of the mod, follow the same steps. Songs you 
 ## Adding songs
 
 1. Rename your files before adding them. The file name becomes the title shown in the game.
-2. Click **2. Add CUSTOM songs** or **3. Add WMMT4 songs**.
+2. Click **2. Add CUSTOM songs**, **3. Add WMMT4 songs** or **4. Add WMMT5 songs**.
 3. Select one or more files and wait for the `DONE` message.
 4. Restart the game.
 
@@ -51,7 +52,7 @@ To upgrade from an earlier version of the mod, follow the same steps. Songs you 
 | Order | Start file names with `01`, `02`, `03` and so on. The number is not shown in the game. |
 | Titles | Use English letters. Unsupported characters are removed. |
 | Looping | Songs repeat automatically. Select **Smooth loop** before adding songs that fade out. |
-| Removing a song | Click **Open CUSTOM folder** or **Open WMMT4 folder**, delete the file and restart the game. |
+| Removing a song | Click **Open CUSTOM folder**, **Open WMMT4 folder** or **Open WMMT5 folder**, delete the file and restart the game. |
 
 ### Folders and logos
 
@@ -60,15 +61,18 @@ Each soundtrack has its own folder inside the built game:
 | Soundtrack | Folder |
 | --- | --- |
 | WMMT4 | `mods\music-wmmt4` |
+| WMMT5 | `mods\music-wmmt5` |
 | CUSTOM | `mods\music` |
 
 To change a logo, replace `logo.png` in that folder and restart the game. CUSTOM has no logo by default and shows its name instead. Add a `logo.png` to its folder to give it one.
+
+A folder can also hold a `logo-wide.png`, which is shown beside the song name in place of `logo.png`. WMMT5 includes one, so replace both files to change its logo everywhere.
 
 ## Selecting a soundtrack
 
 1. Start the game and choose your car.
 2. On the card screen, open **METER / BGM**.
-3. Move down to the BGM row and press right, past the original soundtracks. WMMT4 comes first, then CUSTOM.
+3. Move down to the BGM row and press right, past the original soundtracks. The order is WMMT4, WMMT5, then CUSTOM.
 4. On the morning / night screen, press the view button to change songs.
 
 A soundtrack appears in the menu only after it has at least one song.
@@ -79,7 +83,9 @@ The game sends only the number of the selected song, not the music itself. To he
 
 ## Updating Super3DX+
 
-1. Click **Remove the mod** in the Custom BGM window.
+Remove the mod before you update. Your songs are kept.
+
+1. Close the game, click **Remove the mod** in the Custom BGM window and wait for `DONE. The mod is out.`
 2. Run `setup.bat` in the Super3DX+ folder and let it update.
 3. Click **1. Install the mod** again.
 
@@ -107,6 +113,7 @@ The installer edits the source code in your own Super3DX+ folder, rebuilds `supe
 | `files/custom_bgm.py` | The installer and the current source code changes |
 | `files/old_versions.py` | Earlier changes, used for upgrades and removal |
 | `files/wmmt4_logo.png` | The WMMT4 logo |
+| `files/wmmt5_logo.png`, `files/wmmt5_logo_wide.png` | The WMMT5 logos |
 | `files/LICENSE-Super3DXPlus.txt` | The Super3DX+ license |
 
 ## Credits and legal
