@@ -1,4 +1,4 @@
-"""Custom BGM for Super3DX+: a window that adds two soundtracks, CUSTOM and WMMT4, playing your own songs.
+"""Custom BGM for Super3DX+: a window that adds three soundtracks, WMMT4, WMMT5 and CUSTOM, playing your own songs.
 
 Started by "Custom BGM.bat". It changes the sources of your own Super3DX+ folder and rebuilds only the player;
 it contains no game files and no music. Parts of the code below are changed lines of Super3DX+ (MIT licence,
@@ -26,8 +26,10 @@ EXE = "super3dx.exe" if WIN else "super3dx"
 HIDE = {"creationflags": 0x08000000} if WIN else {}  # (no black window for each tool)
 
 
-# the soundtracks: (name in the game, folder in the built game); the same two as MOD_SET in the code below
-SETS = (("CUSTOM", "music"), ("WMMT4", "music-wmmt4"))
+# the soundtracks: (name in the game, folder in the built game); the same as MOD_SET in the code below
+SETS = (("CUSTOM", "music"), ("WMMT4", "music-wmmt4"), ("WMMT5", "music-wmmt5"))
+# their logos: (file here, folder, name there); logo-wide.png is the one beside a song's name, where there is one
+LOGOS = (("wmmt4_logo.png", "music-wmmt4", "logo.png"), ("wmmt5_logo.png", "music-wmmt5", "logo.png"), ("wmmt5_logo_wide.png", "music-wmmt5", "logo-wide.png"))
 
 
 class Stop(Exception):
@@ -43,9 +45,9 @@ EDITS = [
      '''/* custom bgm: the sources after the arcade's three, each the .ogg files of a folder of the game's, by name. At most 28 songs: a versus sends the
  * line + 2 in 5 bits, the source in the 3 above */
 #define CUSTOM_SET 3 /* the first of them */
-#define MOD_SETS 2
+#define MOD_SETS 3
 #define CUSTOM_MAX 28
-static const struct { const char *dir, *name; } MOD_SET[MOD_SETS] = { { "mods/music", "CUSTOM" }, { "mods/music-wmmt4", "WMMT4" } };
+static const struct { const char *dir, *name; } MOD_SET[MOD_SETS] = { { "mods/music", "CUSTOM" }, { "mods/music-wmmt4", "WMMT4" }, { "mods/music-wmmt5", "WMMT5" } };
 static char CUSTOM_PATH[MOD_SETS][CUSTOM_MAX][96], CUSTOM_TITLE[MOD_SETS][CUSTOM_MAX][64];
 static const char *CUSTOM_FILE[MOD_SETS][CUSTOM_MAX + 2]; /* RANDOM first, NO BGM last */
 static int custom_n[MOD_SETS];
@@ -66,7 +68,7 @@ static struct { int lines; const char *const *file; int logo; } BGM_SETS[CUSTOM_
     ("src/menu.c",
      '{ 14, SONG_FILE_R, JID(0x19ce) }, /* (the Japan build\'s sprite ids: JID maps them) */\n};\n',
      '''{ 14, SONG_FILE_R, JID(0x19ce) }, /* (the Japan build's sprite ids: JID maps them) */
-  { 2, CUSTOM_FILE[0], -1 }, { 2, CUSTOM_FILE[1], -1 }, /* custom bgm */
+  { 2, CUSTOM_FILE[0], -1 }, { 2, CUSTOM_FILE[1], -1 }, { 2, CUSTOM_FILE[2], -1 }, /* custom bgm */
 };
 static int custom_cmp(const void *a, const void *b) { return strcmp(a, b); }
 static void custom_scan(const char *data_dir, int s) {
@@ -101,18 +103,24 @@ static int bgm_name_art(int set, int line) {
   if (set < CUSTOM_SET) return anm_sprite(BGM_TEXT + 30 * set + line);
   return line <= 0 ? anm_sprite(BGM_TEXT) : line > set_songs(set) ? anm_sprite(BGM_TEXT + BGM_LINES - 1) : -1;
 }
-/* a player's source's logo (its folder's logo.png) in the middle of (x, y), at most w x h, on the 640 x 480 screen; between hud_ui_begin and _end. 0: none */
-static int custom_logo(int set, float x, float y, float w, float h, float a, int dim) {
+/* a player's source's logo (its folder's logo.png, or logo-wide.png) with its left edge (ax 0), middle (0.5) or right edge (1) at x and its middle at y,
+ * at most w x h, on the 640 x 480 screen; between hud_ui_begin and _end. 0: none */
+static int custom_logo(int set, int wide, float x, float y, float ax, float w, float h, float a, int dim) {
   char p[1200];
-  snprintf(p, sizeof p, "%s/../%s/logo.png", custom_dir, MOD_SET[set - CUSTOM_SET].dir);
-  return hud_ui_logo(set - CUSTOM_SET, p, x * 1.6f, y * 1.6f, w * 1.6f, h * 1.6f, a, dim);
+  snprintf(p, sizeof p, "%s/../%s/%s", custom_dir, MOD_SET[set - CUSTOM_SET].dir, wide ? "logo-wide.png" : "logo.png");
+  return hud_ui_logo(2 * (set - CUSTOM_SET) + wide, p, x * 1.6f, y * 1.6f, ax, w * 1.6f, h * 1.6f, a, dim);
 }
-/* the same where animation anim has the source's logo (the arcade's own are up to 76 x 34 there) */
+/* the same where animation anim has the source's logo, sprite: at the right end of the arcade's row of three (MT3's), as MT1 and 2's and R's are */
 static void custom_logo_at(int anim, int frame, int sprite, int set, float fade, float screen_w, float screen_h) {
-  float r[4];
-  if (set < CUSTOM_SET || !anm_sprite_rect(anim, frame, anm_sprite(sprite), r)) return;
+  float xf[6], mul[4], add[4];
+  int row = anm_sprite(BGM_SETS[0].logo);
+  if (set < CUSTOM_SET || !anm_sprite_xf(anim, frame, anm_sprite(sprite), xf, mul, add)) return;
+  float w = anm_sprite_width(row), x = xf[0] + xf[2] * w, y = xf[1] + 0.5f * xf[5] * anm_sprite_height(row);
+  fade *= mul[3];
+  if (w <= 0 || fade <= 0) return;
   hud_ui_begin(screen_w, screen_h);
-  custom_logo(set, 0.5f * (r[0] + r[2]), 0.5f * (r[1] + r[3]), 76.0f, 34.0f, fade, 0);
+  if (!custom_logo(set, 1, x, y, 1, (w < 206.0f ? w : 206.0f) * xf[2], 27.0f * xf[5], fade, 0))
+    custom_logo(set, 0, x, y, 1, 76.0f * xf[2], 28.0f * xf[5], fade, 0);
   hud_ui_end();
 }
 /* a player's song's title where animation anim has the song's name, shrunk to fit */
@@ -186,7 +194,7 @@ static void draw_pre_custom(const menu_state *m, float fade, float screen_w, flo
      '/* custom bgm: a row\'s choices in their order (a source of the player\'s only with songs, CUSTOM the last). Three are on view: with more, the\n'
      ' * row slides (cs_first the first on view, cs_at where the slide is) */\n'
      '#define CS_MAX (CUSTOM_SET + MOD_SETS)\n'
-     'static const int CS_ORDER[CS_MAX] = { 0, 1, 2, 4, 3 };\n'
+     'static const int CS_ORDER[CS_MAX] = { 0, 1, 2, 4, 5, 3 };\n'
      'static int cs_first;\nstatic float cs_at;\n'
      'static int cs_shown(int row, int k) { return k >= 0 && k < CS_MAX && (k < 3 || (row == 1 && set_songs(k) > 0)); }\n'
      '/* the choice at a place of the row (-1 none), how many there are, and a choice\'s place */\n'
@@ -235,7 +243,7 @@ static void draw_pre_custom(const menu_state *m, float fade, float screen_w, flo
      '    if (row && cs_nth(1, cs_first + 3) >= 0)\n'
      '      hud_ui_tri(584.0f * k16, y * k16, 574.0f * k16, (y - 9.0f) * k16, 574.0f * k16, (y + 9.0f) * k16, 1.0f, 0.42f, 0.05f, 1);\n'
      '    for (int k = 0; k < CS_MAX; ++k) {\n      float x = cs_x(row, k), show = cs_shown(row, k) ? cs_fade(row, k) : 0;\n      if (show <= 0) continue;\n'
-     '      if (k >= CUSTOM_SET && !custom_logo(k, x, y, 110.0f, 50.0f, now[row] == k ? show : 0.4f * show, now[row] != k)) {\n'
+     '      if (k >= CUSTOM_SET && !custom_logo(k, 0, x, y, 0.5f, 110.0f, 55.0f, now[row] == k ? show : 0.4f * show, now[row] != k)) {\n'
      '        const char *s = MOD_SET[k - CUSTOM_SET].name;\n'
      '        hud_ui_text(s, x * k16 - 0.5f * hud_ui_text_width(s, 4.0f), y * k16 - 14.0f, 4.0f, 1, 1, 1, now[row] == k ? show : 0.4f * show);\n'
      '      }\n'
@@ -252,9 +260,9 @@ static void draw_pre_custom(const menu_state *m, float fade, float screen_w, flo
     ("src/hud.h", 'float hud_ui_text(const char *s, float x, float y, float px, float r, float g, float b, float a);\n',
      'float hud_ui_text(const char *s, float x, float y, float px, float r, float g, float b, float a);\n'
      'void hud_ui_text_song(const char *s, float x, float y, float px, float a); /* custom bgm */\n'
-     '/* custom bgm: the picture in the file path (read once for each slot, 0 or 1), its empty edges cut, fitted into maxw x maxh about (cx, cy); dim: in greys.\n'
+     '/* custom bgm: the picture in the file path (read once for each slot, 0 .. 15), its empty edges cut, fitted into maxw x maxh, the part ax of its\n * width (0.5: the middle) at x and its middle at cy; dim: in greys.\n'
      ' * 0 if there is none */\n'
-     'int hud_ui_logo(int slot, const char *path, float cx, float cy, float maxw, float maxh, float a, int dim);\n'),
+     'int hud_ui_logo(int slot, const char *path, float x, float cy, float ax, float maxw, float maxh, float a, int dim);\n'),
     ("src/hud.c", 'float hud_ui_text(const char *s, float x, float y, float px, float r, float g, float b, float a) {\n',
      '''/* custom bgm: the picture reader, where this version of the game does not have it here already (since 1.3.3 it does, for mods/nameplate) */
 #ifndef STBI_INCLUDE_STB_IMAGE_H
@@ -264,9 +272,9 @@ static void draw_pre_custom(const menu_state *m, float fade, float screen_w, flo
 #include "stb_image.h"
 #endif
 /* custom bgm: a soundtrack's logo, a PNG of the player's */
-int hud_ui_logo(int slot, const char *path, float cx, float cy, float maxw, float maxh, float a, int dim) {
-  static struct { int tried; hud_sprite s[2]; } L[2]; /* (as it is, and in greys) */
-  if (slot < 0 || slot > 1 || !tex_prog) return 0;
+int hud_ui_logo(int slot, const char *path, float x, float cy, float ax, float maxw, float maxh, float a, int dim) {
+  static struct { int tried; hud_sprite s[2]; } L[16]; /* (as it is, and in greys) */
+  if (slot < 0 || slot > 15 || !tex_prog) return 0;
   if (!L[slot].tried) {
     L[slot].tried = 1;
     int w = 0, h = 0, comp = 0, x0, y0 = -1, x1 = -1, y1 = -1;
@@ -310,7 +318,8 @@ int hud_ui_logo(int slot, const char *path, float cx, float cy, float maxw, floa
   glEnableVertexAttribArray(1);
   tint(1, 1, 1, a);
   tint_add(0, 0, 0);
-  draw_k(s, cx, cy, 0, maxw / s->w < maxh / s->h ? maxw / s->w : maxh / s->h);
+  float k = maxw / s->w < maxh / s->h ? maxw / s->w : maxh / s->h;
+  draw_k(s, x + (0.5f - ax) * s->w * k, cy, 0, k);
   tint(1, 1, 1, 1);
   glDisableVertexAttribArray(1);
   glUseProgram(prog);
@@ -347,7 +356,7 @@ float hud_ui_text(const char *s, float x, float y, float px, float r, float g, f
 '''),
 
     ("src/menu.h", 'int menu_bgm_set(const menu_state *m);\n',
-     'int menu_bgm_set(const menu_state *m);\n/* custom bgm: finds the songs of the game folder\'s mods/music and mods/music-wmmt4, once at the start; how many the car\'s source has */\n'
+     'int menu_bgm_set(const menu_state *m);\n/* custom bgm: finds the songs of the game folder\'s mods/music, mods/music-wmmt4 and mods/music-wmmt5, once at the start; how many the car\'s source has */\n'
      'void menu_custom_music(const char *data_dir);\nint menu_custom_count(const menu_state *m);\n'),
     ("src/menu.c", 'int menu_bgm_set(const menu_state *m) { return bgm_set(m); }\n',
      'int menu_bgm_set(const menu_state *m) { return bgm_set(m); }\nint menu_custom_count(const menu_state *m) { return set_songs(bgm_set(m)); } /* custom bgm */\n'),
@@ -361,7 +370,7 @@ float hud_ui_text(const char *s, float x, float y, float px, float r, float g, f
      '    return menu_bgm_line(&G.menu, 1 + pick % menu_custom_count(&G.menu));\n'
      '  }\n'
      '  const signed char *l = TEN_EXT_LINE[s][menu_bgm_set(&G.menu)];\n'),
-    # the save: the player's sources (1 CUSTOM, 2 WMMT4) on a line of its own, so a build without this mod still reads the car's meter
+    # the save: the player's sources (1 CUSTOM, 2 WMMT4, 3 WMMT5) on a line of its own, so a build without this mod still reads the car's meter
     ("src/app.c",
      '    fprintf(f, "ccheck %d %d %s\\n", G.menu.meter_car[mk][sl], G.menu.sound_car[mk][sl], label);\n',
      '    fprintf(f, "ccheck %d %d %s\\n", G.menu.meter_car[mk][sl], G.menu.sound_car[mk][sl] > 2 ? 0 : G.menu.sound_car[mk][sl], label);\n'
@@ -371,7 +380,7 @@ float hud_ui_text(const char *s, float x, float y, float px, float r, float g, f
      '    if (sscanf(line, "ccustombgm %d %199[^\\n]", &a, label) == 2) { /* custom bgm */\n'
      '      if (garage_unknown(line, label)) continue;\n'
      '      int mk, c, sl;\n'
-     '      if (car_by_label(label, &mk, &c, &sl) && a >= 1 && a <= 2) G.menu.sound_car[mk][sl] = (signed char)(2 + a);\n'
+     '      if (car_by_label(label, &mk, &c, &sl) && a >= 1 && a <= 3) G.menu.sound_car[mk][sl] = (signed char)(2 + a);\n'
      '      continue;\n'
      '    }\n'
      '    if (sscanf(line, "cbonus %d %199[^\\n]", &a, label) == 2) {\n'),
@@ -476,7 +485,7 @@ def patched(raw, undo):
     crlf = {r: b"\r\n" in b for r, b in raw.items()}
     text = {r: b.decode("utf-8").replace("\r\n", "\n") for r, b in raw.items()}
     installed = "void menu_custom_music(" in text["src/menu.c"]
-    current = "static int cs_first;" in text["src/menu.c"]
+    current = '"WMMT5"' in text["src/menu.c"]
     if installed != undo and (current or undo):
         return None
 
@@ -491,7 +500,8 @@ def patched(raw, undo):
     if installed and current:
         swap(EDITS, back=True)
     elif installed:  # an earlier version of the mod comes out first
-        past = old_versions.EDITS_V3 if "#define MOD_SETS " in text["src/menu.c"] else old_versions.EDITS_V2
+        past = (old_versions.EDITS_V4 if "static int cs_first;" in text["src/menu.c"] else
+                old_versions.EDITS_V3 if "#define MOD_SETS " in text["src/menu.c"] else old_versions.EDITS_V2)
         if old_versions.V1_TITLE in text["src/menu.c"]:  # (the very first one, with the big white titles)
             text["src/menu.c"] = text["src/menu.c"].replace(old_versions.V1_TITLE, old_versions.V2_TITLE)
             past = [e for e in past if not e[0].startswith("src/hud.")]
@@ -567,10 +577,11 @@ def change(root, game, undo, log):
     else:
         for _, folder in SETS:
             os.makedirs(os.path.join(game, "mods", folder), exist_ok=True)
-        logo = os.path.join(game, "mods", "music-wmmt4", "logo.png")
-        if not os.path.exists(logo):  # (one of the player's own stays)
-            shutil.copyfile(os.path.join(HERE, "wmmt4_logo.png"), logo)
-        log("DONE. The mod is in. Next: click \"2. Add CUSTOM songs\" or \"3. Add WMMT4 songs\".")
+        for pic, folder, name in LOGOS:
+            logo = os.path.join(game, "mods", folder, name)
+            if not os.path.exists(logo):  # (one of the player's own stays)
+                shutil.copyfile(os.path.join(HERE, pic), logo)
+        log("DONE. The mod is in. Next: add your songs with buttons 2, 3 and 4. Songs you added before are still there.")
 
 
 def add_songs(root, game, which, songs, smooth, log):
@@ -698,7 +709,8 @@ def window():
     buttons = [shown[k].button for k in shown]
     rows = ((("1. Install the mod", install), ("Remove the mod", remove)),
             (("2. Add CUSTOM songs", lambda: songs(0)), ("Open CUSTOM folder", lambda: folder(0))),
-            (("3. Add WMMT4 songs", lambda: songs(1)), ("Open WMMT4 folder", lambda: folder(1))))
+            (("3. Add WMMT4 songs", lambda: songs(1)), ("Open WMMT4 folder", lambda: folder(1))),
+            (("4. Add WMMT5 songs", lambda: songs(2)), ("Open WMMT5 folder", lambda: folder(2))))
     for r, row in enumerate(rows):
         for c, (t, cmd) in enumerate(row):
             g.columnconfigure(c, weight=1, uniform="b")
