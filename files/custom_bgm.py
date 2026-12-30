@@ -1,4 +1,4 @@
-"""Custom BGM for Super3DX+: a window that adds three soundtracks, WMMT4, WMMT5 and CUSTOM, playing your own songs.
+"""Custom BGM for Super3DX+: a window that adds four soundtracks, WMMT4, WMMT5, WMMT6 and CUSTOM, playing your own songs.
 
 Started by "Custom BGM.bat". It changes the sources of your own Super3DX+ folder and rebuilds only the player;
 it contains no game files and no music. Parts of the code below are changed lines of Super3DX+ (MIT licence,
@@ -27,9 +27,10 @@ HIDE = {"creationflags": 0x08000000} if WIN else {}  # (no black window for each
 
 
 # the soundtracks: (name in the game, folder in the built game); the same as MOD_SET in the code below
-SETS = (("CUSTOM", "music"), ("WMMT4", "music-wmmt4"), ("WMMT5", "music-wmmt5"))
+SETS = (("CUSTOM", "music"), ("WMMT4", "music-wmmt4"), ("WMMT5", "music-wmmt5"), ("WMMT6", "music-wmmt6"))
 # their logos: (file here, folder, name there); logo-wide.png is the one beside a song's name, where there is one
-LOGOS = (("wmmt4_logo.png", "music-wmmt4", "logo.png"), ("wmmt5_logo.png", "music-wmmt5", "logo.png"), ("wmmt5_logo_wide.png", "music-wmmt5", "logo-wide.png"))
+LOGOS = (("wmmt4_logo.png", "music-wmmt4", "logo.png"), ("wmmt5_logo.png", "music-wmmt5", "logo.png"), ("wmmt5_logo_wide.png", "music-wmmt5", "logo-wide.png"),
+         ("wmmt6_logo.png", "music-wmmt6", "logo.png"), ("wmmt6_logo_wide.png", "music-wmmt6", "logo-wide.png"))
 
 
 class Stop(Exception):
@@ -42,16 +43,17 @@ EDITS = [
 
     ("src/menu.c",
      'static const struct { int lines; const char *const *file; int logo; } BGM_SETS[3] = {\n',
-     '''/* custom bgm: the sources after the arcade's three, each the .ogg files of a folder of the game's, by name. At most 28 songs: a versus sends the
+     '''/* custom bgm: the sources after the arcade's three, each the .ogg files of a folder of the game's, by name. At most 29 songs: a versus sends the
  * line + 2 in 5 bits, the source in the 3 above */
 #define CUSTOM_SET 3 /* the first of them */
-#define MOD_SETS 3
-#define CUSTOM_MAX 28
-static const struct { const char *dir, *name; } MOD_SET[MOD_SETS] = { { "mods/music", "CUSTOM" }, { "mods/music-wmmt4", "WMMT4" }, { "mods/music-wmmt5", "WMMT5" } };
+#define MOD_SETS 4
+#define CUSTOM_MAX 29
+static const struct { const char *dir, *name; } MOD_SET[MOD_SETS] = { { "mods/music", "CUSTOM" }, { "mods/music-wmmt4", "WMMT4" }, { "mods/music-wmmt5", "WMMT5" }, { "mods/music-wmmt6", "WMMT6" } };
 static char CUSTOM_PATH[MOD_SETS][CUSTOM_MAX][96], CUSTOM_TITLE[MOD_SETS][CUSTOM_MAX][64];
 static const char *CUSTOM_FILE[MOD_SETS][CUSTOM_MAX + 2]; /* RANDOM first, NO BGM last */
 static int custom_n[MOD_SETS];
 static char custom_dir[1024]; /* (the data folder) */
+static char custom_name[21]; /* the player's own word for CUSTOM (name.txt in its folder) */
 /* how many songs a source of the player's has (0: one of the arcade's, or none there) */
 static int set_songs(int set) { return set >= CUSTOM_SET && set < CUSTOM_SET + MOD_SETS ? custom_n[set - CUSTOM_SET] : 0; }
 /* a song's title: its file name less a leading track number ("01 ", "01_", "01-") */
@@ -68,7 +70,7 @@ static struct { int lines; const char *const *file; int logo; } BGM_SETS[CUSTOM_
     ("src/menu.c",
      '{ 14, SONG_FILE_R, JID(0x19ce) }, /* (the Japan build\'s sprite ids: JID maps them) */\n};\n',
      '''{ 14, SONG_FILE_R, JID(0x19ce) }, /* (the Japan build's sprite ids: JID maps them) */
-  { 2, CUSTOM_FILE[0], -1 }, { 2, CUSTOM_FILE[1], -1 }, { 2, CUSTOM_FILE[2], -1 }, /* custom bgm */
+  { 2, CUSTOM_FILE[0], -1 }, { 2, CUSTOM_FILE[1], -1 }, { 2, CUSTOM_FILE[2], -1 }, { 2, CUSTOM_FILE[3], -1 }, /* custom bgm */
 };
 static int custom_cmp(const void *a, const void *b) { return strcmp(a, b); }
 static void custom_scan(const char *data_dir, int s) {
@@ -94,8 +96,24 @@ static void custom_scan(const char *data_dir, int s) {
   custom_n[s] = n, BGM_SETS[CUSTOM_SET + s].lines = n + 2;
   fprintf(stderr, "mods: %d %s song(s)\\n", n, MOD_SET[s].name);
 }
+static void custom_name_read(const char *data_dir) {
+  char p[1200], line[128] = "";
+  size_t n = 0;
+  snprintf(p, sizeof p, "%s/../%s/name.txt", data_dir, MOD_SET[0].dir);
+  FILE *f = fopen(p, "rb");
+  if (f) {
+    if (!fgets(line, sizeof line, f)) line[0] = 0;
+    fclose(f);
+  }
+  for (const char *c = line; *c && n < sizeof custom_name - 1; ++c)
+    if (*c > ' ' ? *c < 127 : *c == ' ' && n > 0) custom_name[n++] = *c; /* (what the game's font has) */
+  while (n > 0 && custom_name[n - 1] == ' ') --n;
+  custom_name[n] = 0;
+}
+static const char *custom_label(int set) { return set == CUSTOM_SET && custom_name[0] ? custom_name : MOD_SET[set - CUSTOM_SET].name; }
 void menu_custom_music(const char *data_dir) {
   snprintf(custom_dir, sizeof custom_dir, "%s", data_dir);
+  custom_name_read(data_dir);
   for (int s = 0; s < MOD_SETS; ++s) custom_scan(data_dir, s);
 }
 /* the picture of a set's line: the player's have only RANDOM's and NO BGM's (Maxi 3's), their songs are written (custom_text) */
@@ -194,7 +212,7 @@ static void draw_pre_custom(const menu_state *m, float fade, float screen_w, flo
      '/* custom bgm: a row\'s choices in their order (a source of the player\'s only with songs, CUSTOM the last). Three are on view: with more, the\n'
      ' * row slides (cs_first the first on view, cs_at where the slide is) */\n'
      '#define CS_MAX (CUSTOM_SET + MOD_SETS)\n'
-     'static const int CS_ORDER[CS_MAX] = { 0, 1, 2, 4, 5, 3 };\n'
+     'static const int CS_ORDER[CS_MAX] = { 0, 1, 2, 4, 5, 6, 3 };\n'
      'static int cs_first;\nstatic float cs_at;\n'
      'static int cs_shown(int row, int k) { return k >= 0 && k < CS_MAX && (k < 3 || (row == 1 && set_songs(k) > 0)); }\n'
      '/* the choice at a place of the row (-1 none), how many there are, and a choice\'s place */\n'
@@ -244,8 +262,10 @@ static void draw_pre_custom(const menu_state *m, float fade, float screen_w, flo
      '      hud_ui_tri(584.0f * k16, y * k16, 574.0f * k16, (y - 9.0f) * k16, 574.0f * k16, (y + 9.0f) * k16, 1.0f, 0.42f, 0.05f, 1);\n'
      '    for (int k = 0; k < CS_MAX; ++k) {\n      float x = cs_x(row, k), show = cs_shown(row, k) ? cs_fade(row, k) : 0;\n      if (show <= 0) continue;\n'
      '      if (k >= CUSTOM_SET && !custom_logo(k, 0, x, y, 0.5f, 110.0f, 55.0f, now[row] == k ? show : 0.4f * show, now[row] != k)) {\n'
-     '        const char *s = MOD_SET[k - CUSTOM_SET].name;\n'
-     '        hud_ui_text(s, x * k16 - 0.5f * hud_ui_text_width(s, 4.0f), y * k16 - 14.0f, 4.0f, 1, 1, 1, now[row] == k ? show : 0.4f * show);\n'
+     '        const char *s = custom_label(k);\n'
+     '        float px = 4.0f, tw = hud_ui_text_width(s, px);\n'
+     '        if (tw > 176.0f) px *= 176.0f / tw, tw = 176.0f; /* (as wide as a logo at most) */\n'
+     '        hud_ui_text(s, x * k16 - 0.5f * tw, y * k16 - 3.5f * px, px, 1, 1, 1, now[row] == k ? show : 0.4f * show);\n'
      '      }\n'
      '      if (now[row] == k) {\n'),
     ("src/menu.c",
@@ -356,7 +376,7 @@ float hud_ui_text(const char *s, float x, float y, float px, float r, float g, f
 '''),
 
     ("src/menu.h", 'int menu_bgm_set(const menu_state *m);\n',
-     'int menu_bgm_set(const menu_state *m);\n/* custom bgm: finds the songs of the game folder\'s mods/music, mods/music-wmmt4 and mods/music-wmmt5, once at the start; how many the car\'s source has */\n'
+     'int menu_bgm_set(const menu_state *m);\n/* custom bgm: finds the songs of the game folder\'s mods/music, mods/music-wmmt4, mods/music-wmmt5 and mods/music-wmmt6, once at the start; how many the car\'s source has */\n'
      'void menu_custom_music(const char *data_dir);\nint menu_custom_count(const menu_state *m);\n'),
     ("src/menu.c", 'int menu_bgm_set(const menu_state *m) { return bgm_set(m); }\n',
      'int menu_bgm_set(const menu_state *m) { return bgm_set(m); }\nint menu_custom_count(const menu_state *m) { return set_songs(bgm_set(m)); } /* custom bgm */\n'),
@@ -370,7 +390,7 @@ float hud_ui_text(const char *s, float x, float y, float px, float r, float g, f
      '    return menu_bgm_line(&G.menu, 1 + pick % menu_custom_count(&G.menu));\n'
      '  }\n'
      '  const signed char *l = TEN_EXT_LINE[s][menu_bgm_set(&G.menu)];\n'),
-    # the save: the player's sources (1 CUSTOM, 2 WMMT4, 3 WMMT5) on a line of its own, so a build without this mod still reads the car's meter
+    # the save: the player's sources (1 CUSTOM, 2 WMMT4, 3 WMMT5, 4 WMMT6) on a line of its own, so a build without this mod still reads the car's meter
     ("src/app.c",
      '    fprintf(f, "ccheck %d %d %s\\n", G.menu.meter_car[mk][sl], G.menu.sound_car[mk][sl], label);\n',
      '    fprintf(f, "ccheck %d %d %s\\n", G.menu.meter_car[mk][sl], G.menu.sound_car[mk][sl] > 2 ? 0 : G.menu.sound_car[mk][sl], label);\n'
@@ -380,7 +400,7 @@ float hud_ui_text(const char *s, float x, float y, float px, float r, float g, f
      '    if (sscanf(line, "ccustombgm %d %199[^\\n]", &a, label) == 2) { /* custom bgm */\n'
      '      if (garage_unknown(line, label)) continue;\n'
      '      int mk, c, sl;\n'
-     '      if (car_by_label(label, &mk, &c, &sl) && a >= 1 && a <= 3) G.menu.sound_car[mk][sl] = (signed char)(2 + a);\n'
+     '      if (car_by_label(label, &mk, &c, &sl) && a >= 1 && a <= 4) G.menu.sound_car[mk][sl] = (signed char)(2 + a);\n'
      '      continue;\n'
      '    }\n'
      '    if (sscanf(line, "cbonus %d %199[^\\n]", &a, label) == 2) {\n'),
@@ -389,7 +409,7 @@ float hud_ui_text(const char *s, float x, float y, float px, float r, float g, f
 
 KINDS = (".mp3", ".flac", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".wma")
 LOUDNESS = -12  # LUFS: closer to 0 is louder, if yours sound quieter or louder than the game's own songs
-MAX = 28
+MAX = (28, 28, 28, 29)  # songs in each of SETS (29 is the most the game can hold)
 BLEND = 2  # seconds, for --smooth
 _CUT = "silenceremove=start_periods=1:start_threshold=-50dB"
 TRIM = _CUT + ",areverse," + _CUT + ",areverse"
@@ -485,7 +505,7 @@ def patched(raw, undo):
     crlf = {r: b"\r\n" in b for r, b in raw.items()}
     text = {r: b.decode("utf-8").replace("\r\n", "\n") for r, b in raw.items()}
     installed = "void menu_custom_music(" in text["src/menu.c"]
-    current = '"WMMT5"' in text["src/menu.c"]
+    current = '"WMMT6"' in text["src/menu.c"]
     if installed != undo and (current or undo):
         return None
 
@@ -500,7 +520,8 @@ def patched(raw, undo):
     if installed and current:
         swap(EDITS, back=True)
     elif installed:  # an earlier version of the mod comes out first
-        past = (old_versions.EDITS_V4 if "static int cs_first;" in text["src/menu.c"] else
+        past = (old_versions.EDITS_V5 if '"WMMT5"' in text["src/menu.c"] else
+                old_versions.EDITS_V4 if "static int cs_first;" in text["src/menu.c"] else
                 old_versions.EDITS_V3 if "#define MOD_SETS " in text["src/menu.c"] else old_versions.EDITS_V2)
         if old_versions.V1_TITLE in text["src/menu.c"]:  # (the very first one, with the big white titles)
             text["src/menu.c"] = text["src/menu.c"].replace(old_versions.V1_TITLE, old_versions.V2_TITLE)
@@ -581,7 +602,7 @@ def change(root, game, undo, log):
             logo = os.path.join(game, "mods", folder, name)
             if not os.path.exists(logo):  # (one of the player's own stays)
                 shutil.copyfile(os.path.join(HERE, pic), logo)
-        log("DONE. The mod is in. Next: add your songs with buttons 2, 3 and 4. Songs you added before are still there.")
+        log("DONE. The mod is in. Next: add your songs with buttons 2 to 5. Songs you added before are still there.")
 
 
 def add_songs(root, game, which, songs, smooth, log):
@@ -601,8 +622,8 @@ def add_songs(root, game, which, songs, smooth, log):
         if os.path.abspath(src) == os.path.abspath(dst):
             log("Already there: " + name)
             continue
-        if not os.path.exists(dst) and sum(f.endswith(".ogg") for f in os.listdir(out)) >= MAX:
-            log("Skipped, %s is full (%d songs): %s" % (SETS[which][0], MAX, name))
+        if not os.path.exists(dst) and sum(f.endswith(".ogg") for f in os.listdir(out)) >= MAX[which]:
+            log("Skipped, %s is full (%d songs): %s" % (SETS[which][0], MAX[which], name))
             continue
         log("Converting: " + name)
         ok = convert(ff, src, dst, smooth)
@@ -610,7 +631,56 @@ def add_songs(root, game, which, songs, smooth, log):
         if not ok:
             log("   FAILED: that file could not be read as music")
     n = sum(f.endswith(".ogg") for f in os.listdir(out))
-    log("DONE. Added %d. %s has %d of %d songs. Restart the game to see them." % (good, SETS[which][0], n, MAX))
+    log("DONE. Added %d. %s has %d of %d songs. Restart the game to see them." % (good, SETS[which][0], n, MAX[which]))
+
+
+NAME_MAX = 20  # letters the game reads from name.txt
+
+
+def put_away(out):
+    """CUSTOM's picture, if it has one, kept under another name"""
+    for name in ("logo.png", "logo-wide.png"):
+        if os.path.exists(os.path.join(out, name)):
+            os.replace(os.path.join(out, name), os.path.join(out, "old-" + name))
+
+
+def custom_picture(root, game, src, log):
+    """a picture of the player's as CUSTOM's logo"""
+    ff = os.environ.get("FFMPEG") or shutil.which("ffmpeg") or project(root).find_ffmpeg()
+    if not ff:
+        raise Stop("ffmpeg was not found. " + SETUP_FIRST)
+    out = os.path.join(game, "mods", SETS[0][1])
+    os.makedirs(out, exist_ok=True)
+    tmp = os.path.join(out, "new-logo.png")
+    fit = "scale=w='min(1000,iw)':h='min(500,ih)':force_original_aspect_ratio=decrease,format=rgba"
+    try:
+        with open(src, "rb") as pic:  # (sent in: ffmpeg would read a % in a picture's name as a number)
+            r = subprocess.run([ff, "-y", "-v", "error", "-i", "pipe:0", "-frames:v", "1", "-vf", fit, "-update", "1", tmp], stdin=pic, **HIDE)
+        if r.returncode or not os.path.isfile(tmp) or not os.path.getsize(tmp):
+            raise Stop("That file could not be read as a picture. Your logo was not changed. Try a PNG or JPG.")
+        put_away(out)
+        os.replace(tmp, os.path.join(out, "logo.png"))
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    log("DONE. CUSTOM now shows your picture. Restart the game to see it.")
+
+
+def custom_word(game, word, log):
+    """a word of the player's in place of CUSTOM; an empty one brings CUSTOM back"""
+    word = re.sub(r"\s+", " ", word).strip()
+    if re.search(r"[^ -~]", word) or len(word) > NAME_MAX:
+        raise Stop("Use up to %d English letters, numbers and signs. Nothing was changed." % NAME_MAX)
+    out = os.path.join(game, "mods", SETS[0][1])
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, "name.txt")
+    if word:
+        with open(path, "w", encoding="ascii") as f:
+            f.write(word + "\n")
+    elif os.path.exists(path):
+        os.remove(path)
+    put_away(out)
+    log("DONE. The game now shows the text: %s. Restart the game to see it." % (word or SETS[0][0]))
 
 
 # ---- the window ----
@@ -694,6 +764,47 @@ def window():
         else:
             subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", p])
 
+    def look():
+        if not have():
+            return
+        t = tk.Toplevel(w)
+        t.title("Change CUSTOM logo")
+        t.transient(w)
+        t.resizable(False, False)
+        p = ttk.Frame(t, padding=14)
+        p.pack(fill="both", expand=True)
+        word = tk.StringVar()
+        try:
+            with open(os.path.join(d["game"], "mods", SETS[0][1], "name.txt"), encoding="ascii", errors="ignore") as n:
+                word.set(n.readline().strip())
+        except OSError:
+            pass
+
+        def picture():
+            s = filedialog.askopenfilename(parent=t, title="Choose a picture for CUSTOM",
+                                           filetypes=[("Pictures", "*.png *.jpg *.jpeg *.webp *.bmp"), ("All files", "*.*")])
+            if s:
+                t.destroy()
+                start(custom_picture, d["source"], d["game"], s)
+
+        def use(s, plain=False):
+            if not s.strip() and not plain:
+                messagebox.showinfo("No text yet", "Type the text first.", parent=t)
+            elif len(s.strip()) > NAME_MAX or re.search(r"[^ -~]", s.strip()):
+                messagebox.showinfo("Text can't be used", "Use up to %d English letters, numbers and signs." % NAME_MAX, parent=t)
+            else:
+                t.destroy()
+                start(custom_word, d["game"], s)
+
+        ttk.Label(p, text="A picture. A wide PNG with a see-through background looks best.").grid(row=0, column=0, columnspan=2, sticky="w")
+        ttk.Button(p, text="Choose a picture", command=picture).grid(row=1, column=0, columnspan=2, sticky="ew", pady=(4, 14), ipady=5)
+        ttk.Label(p, text="Or your own text, up to %d letters. Short text shows bigger." % NAME_MAX).grid(row=2, column=0, columnspan=2, sticky="w")
+        ttk.Entry(p, textvariable=word, width=34).grid(row=3, column=0, sticky="ew", pady=(4, 14))
+        ttk.Button(p, text="Use this text", command=lambda: use(word.get())).grid(row=3, column=1, padx=(8, 0), pady=(4, 14))
+        ttk.Button(p, text="Go back to the word CUSTOM", command=lambda: use("", True)).grid(row=4, column=0, columnspan=2, sticky="ew", ipady=5)
+        t.grab_set()
+        return t
+
     def remove():
         if have() and messagebox.askyesno("Remove the mod", "Take the mod out and rebuild the normal game?\n\nYour songs and saves are kept."):
             start(change, d["source"], d["game"], True)
@@ -710,12 +821,14 @@ def window():
     rows = ((("1. Install the mod", install), ("Remove the mod", remove)),
             (("2. Add CUSTOM songs", lambda: songs(0)), ("Open CUSTOM folder", lambda: folder(0))),
             (("3. Add WMMT4 songs", lambda: songs(1)), ("Open WMMT4 folder", lambda: folder(1))),
-            (("4. Add WMMT5 songs", lambda: songs(2)), ("Open WMMT5 folder", lambda: folder(2))))
+            (("4. Add WMMT5 songs", lambda: songs(2)), ("Open WMMT5 folder", lambda: folder(2))),
+            (("5. Add WMMT6 songs", lambda: songs(3)), ("Open WMMT6 folder", lambda: folder(3))),
+            (("Change CUSTOM logo", look),))
     for r, row in enumerate(rows):
         for c, (t, cmd) in enumerate(row):
             g.columnconfigure(c, weight=1, uniform="b")
             b = ttk.Button(g, text=t, command=cmd)
-            b.grid(row=r, column=c, sticky="ew", padx=3, pady=2, ipady=5)
+            b.grid(row=r, column=c, columnspan=3 - len(row), sticky="ew", padx=3, pady=2, ipady=5)
             buttons.append(b)
     ttk.Checkbutton(f, text="Smooth loop: blend each song's end into its start (skips its first 2 seconds)", variable=smooth).grid(row=3, column=0, columnspan=3, sticky="w", pady=4)
     bar = ttk.Progressbar(f, mode="indeterminate")
